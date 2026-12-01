@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YOGU โยเกิร์ตถ้วย | สั่งออนไลน์ ส่งถึงบ้าน</title>
+<meta name="description" content="โยเกิร์ตถ้วยสดใหม่ แพ็ค 10 ถ้วย และ 20 ถ้วย สั่งง่าย ส่งถึงบ้าน">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">YOGU 🥛</div>
+    <a class="btn" href="#order">สั่งเลย</a>
+  </header>
+
+  <section class="hero">
+    <div>
+      <h1>โยเกิร์ตถ้วย<br><span>สดใหม่ทุกวัน</span></h1>
+      <p>เนื้อเนียน หอมนม หวานน้อย มีจุลินทรีย์ดี เลือกแพ็ค 10 หรือ 20 ถ้วย ส่งถึงหน้าบ้าน</p>
+      <a class="btn" href="#products">ดูสินค้า</a>
+      <div class="badges"><span>❄️ ส่งแบบเย็น</span><span>🥄 หวานน้อย</span><span>📦 แพ็คอย่างดี</span></div>
+    </div>
+    <img src="images/hero.svg" alt="โยเกิร์ตถ้วย YOGU">
+  </section>
+
+  <section id="products">
+    <h2>เลือกแพ็คที่ใช่</h2>
+    <p class="sub">กด + เพื่อเพิ่มลงตะกร้า</p>
+    <div class="products" id="productList"></div>
+  </section>
+
+  <section class="order" id="order">
+    <h2>กรอกที่อยู่จัดส่ง</h2>
+    <form id="orderForm">
+      <div class="grid2">
+        <div><label>ชื่อ-นามสกุล *</label><input name="name" required></div>
+        <div><label>เบอร์โทร *</label><input name="phone" inputmode="tel" pattern="0[0-9\- ]{8,11}" required></div>
+        <div class="full"><label>ที่อยู่ (บ้านเลขที่ ถนน ตำบล อำเภอ จังหวัด) *</label><textarea name="address" rows="3" required></textarea></div>
+        <div><label>รหัสไปรษณีย์ *</label><input name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required></div>
+        <div><label>หมายเหตุ</label><input name="note" placeholder="เช่น ฝากป้อม รปภ."></div>
+      </div>
+      <div class="summary" id="summary"></div>
+      <button class="btn" id="submitBtn" type="submit">ยืนยันสั่งซื้อ</button>
+      <div class="msg" id="msg"></div>
+    </form>
+  </section>
+
+  <footer>© YOGU โยเกิร์ตถ้วย · <a href="pickpack.html">สำหรับพนักงาน</a></footer>
+</div>
+
+<script src="js/config.js"></script>
+<script>
+const cart = Object.fromEntries(PRODUCTS.map(p => [p.sku, 0]));
+const baht = n => "฿" + n.toLocaleString("th-TH");
+
+function renderProducts() {
+  document.getElementById("productList").innerHTML = PRODUCTS.map(p => `
+    <div class="card">
+      ${p.cups === 20 ? '<div class="tag">คุ้มสุด</div>' : ""}
+      <img src="${p.image}" alt="${p.name}">
+      <h3>${p.name}</h3>
+      <div class="per">${p.desc}</div>
+      <div class="price">${baht(p.price)}</div>
+      <div class="per">ตกถ้วยละ ${(p.price / p.cups).toFixed(1)} บาท · SKU ${p.sku}</div>
+      <div class="qty">
+        <button type="button" onclick="change('${p.sku}',-1)">−</button>
+        <b id="q-${p.sku}">0</b>
+        <button type="button" onclick="change('${p.sku}',1)">+</button>
+      </div>
+    </div>`).join("");
+}
+
+function change(sku, d) {
+  cart[sku] = Math.max(0, Math.min(50, cart[sku] + d));
+  document.getElementById("q-" + sku).textContent = cart[sku];
+  renderSummary();
+}
+
+function renderSummary() {
+  let total = 0, cups = 0, lines = "";
+  PRODUCTS.forEach(p => {
+    if (!cart[p.sku]) return;
+    total += p.price * cart[p.sku]; cups += p.cups * cart[p.sku];
+    lines += `<div><span>${p.name} × ${cart[p.sku]}</span><span>${baht(p.price * cart[p.sku])}</span></div>`;
+  });
+  document.getElementById("summary").innerHTML = lines
+    ? lines + `<div class="total"><span>รวม ${cups} ถ้วย</span><span>${baht(total)}</span></div>`
+    : "ยังไม่ได้เลือกสินค้า — เลื่อนขึ้นไปกด + ได้เลย";
+  document.getElementById("submitBtn").disabled = !lines;
+}
+
+document.getElementById("orderForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const msg = document.getElementById("msg"), btn = document.getElementById("submitBtn");
+  const data = Object.fromEntries(new FormData(e.target));
+  data.items = cart;
+  btn.disabled = true; msg.className = "msg"; msg.textContent = "กำลังส่งออเดอร์...";
+  try {
+    // ส่งแบบ text/plain เพื่อไม่ติด CORS ของ Apps Script
+    const res = await fetch(API_URL, { method: "POST", body: JSON.stringify(data) });
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error);
+    msg.className = "msg ok";
+    msg.textContent = `สั่งซื้อสำเร็จ! เลขออเดอร์ ${out.orderId} ยอด ${baht(out.total)} ขอบคุณค่ะ 💕`;
+    e.target.reset(); Object.keys(cart).forEach(k => cart[k] = 0); renderProducts(); renderSummary();
+  } catch (err) {
+    msg.className = "msg err"; msg.textContent = "ส่งไม่สำเร็จ: " + err.message;
+    btn.disabled = false;
+  }
+});
+
+renderProducts(); renderSummary();
+</script>
+</body>
+</html>
