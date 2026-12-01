@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>YOGU | หยิบ-แพ็ค-จ่าหน้า</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:10px 0 20px; }
+  .tabs button { border:0; background:#fff; padding:10px 18px; border-radius:999px; font:inherit; cursor:pointer; }
+  .tabs button.on { background:var(--pink); color:#fff; }
+  .stat { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:14px; margin-bottom:20px; }
+  .stat div { background:#fff; border-radius:16px; padding:16px; }
+  .stat b { display:block; font-size:30px; color:var(--pink); }
+  table { width:100%; border-collapse:collapse; background:#fff; border-radius:16px; overflow:hidden; }
+  th, td { padding:10px; border-bottom:1px solid #f3e8ec; text-align:left; vertical-align:top; font-size:14px; }
+  th { background:var(--pink2); }
+  .pill { padding:3px 10px; border-radius:999px; font-size:12px; background:#eee; white-space:nowrap; }
+  .s-ใหม่{background:#FFF3C4} .s-หยิบแล้ว{background:#D6E0FF} .s-แพ็คแล้ว{background:#D3F5E1} .s-ส่งแล้ว{background:#e0e0e0}
+  .small { padding:6px 12px; font-size:13px; }
+  #labels { display:none; }
+  .label { width:100mm; min-height:150mm; border:2px dashed #999; padding:6mm; margin:10px auto; background:#fff;
+    font-size:13px; page-break-after:always; }
+  .label h4 { margin:0 0 4px; font-size:12px; color:#666; }
+  .label .to { font-size:17px; line-height:1.5; border:2px solid #000; padding:4mm; margin:3mm 0; }
+  .label .zip { font-size:30px; font-weight:800; letter-spacing:6px; }
+  .label .oid { font-size:20px; font-weight:800; text-align:center; border:2px solid #000; padding:2mm; }
+  .label ul { margin:4px 0; padding-left:18px; }
+  @media print {
+    body { background:#fff; } .wrap > *:not(#labels) { display:none !important; }
+    #labels { display:block !important; } .label { border:none; margin:0; }
+    @page { size:100mm 150mm; margin:0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><div class="logo">YOGU · หลังร้าน</div><a href="index.html">← หน้าร้าน</a></header>
+
+  <div id="login" class="order">
+    <h2>ใส่รหัสพนักงาน</h2>
+    <div class="bar"><input id="key" type="password" placeholder="STAFF KEY" style="max-width:240px">
+      <button class="btn" onclick="login()">เข้าสู่ระบบ</button></div>
+    <div class="msg err" id="loginMsg"></div>
+  </div>
+
+  <div id="app" style="display:none">
+    <div class="bar tabs">
+      <button data-t="pick" class="on" onclick="tab('pick')">① ใบหยิบสินค้า</button>
+      <button data-t="pack" onclick="tab('pack')">② แพ็ค & จ่าหน้า</button>
+      <button data-t="all" onclick="tab('all')">ออเดอร์ทั้งหมด</button>
+      <button class="btn ghost small" onclick="load()">🔄 รีเฟรช</button>
+    </div>
+    <div id="view"></div>
+  </div>
+
+  <div id="labels"></div>
+</div>
+
+<script src="js/config.js"></script>
+<script>
+let KEY = sessionStorage.getItem("yk") || "", ORDERS = [], CUR = "pick";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const P = Object.fromEntries(PRODUCTS.map(p => [p.sku, p]));
+const itemsText = o => PRODUCTS.filter(p => o.items[p.sku]).map(p => `${p.sku} ${p.name} × ${o.items[p.sku]}`);
+
+async function login() {
+  KEY = document.getElementById("key").value.trim();
+  await load();
+}
+
+async function load() {
+  try {
+    const res = await fetch(`${API_URL}?action=orders&key=${encodeURIComponent(KEY)}`);
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error);
+    sessionStorage.setItem("yk", KEY);
+    ORDERS = out.orders.reverse();
+    document.getElementById("login").style.display = "none";
+    document.getElementById("app").style.display = "block";
+    render();
+  } catch (e) {
+    document.getElementById("loginMsg").textContent = "เข้าไม่ได้: " + e.message;
+  }
+}
+
+async function setStatus(ids, status) {
+  for (const id of ids) {
+    const res = await fetch(API_URL, { method: "POST",
+      body: JSON.stringify({ action: "updateStatus", key: KEY, orderId: id, status }) });
+    const out = await res.json();
+    if (!out.ok) { alertBox(out.error); return; }
+    ORDERS.find(o => o.orderId === id).status = status;
+  }
+  render();
+}
+function alertBox(t){ document.getElementById("view").insertAdjacentHTML("afterbegin", `<p class="msg err">${esc(t)}</p>`); }
+
+function tab(t) {
+  CUR = t;
+  document.querySelectorAll(".tabs button[data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  render();
+}
+
+function checked() { return [...document.querySelectorAll(".chk:checked")].map(c => c.value); }
+function toggleAll(el) { document.querySelectorAll(".chk").forEach(c => c.checked = el.checked); }
+
+function table(list, extraCol) {
+  if (!list.length) return "<p class='sub'>ไม่มีออเดอร์ในขั้นนี้ 🎉</p>";
+  return `<table><tr><th><input type="checkbox" onclick="toggleAll(this)"></th><th>ออเดอร์</th><th>ลูกค้า</th>
+    <th>รายการ</th><th>ถ้วย</th><th>สถานะ</th>${extraCol ? "<th></th>" : ""}</tr>` +
+    list.map(o => `<tr>
+      <td><input type="checkbox" class="chk" value="${esc(o.orderId)}"></td>
+      <td><b>${esc(o.orderId)}</b><br><small>${esc(o.date)}</small></td>
+      <td>${esc(o.name)}<br><small>${esc(o.phone)}</small></td>
+      <td>${itemsText(o).map(esc).join("<br>")}</td>
+      <td>${esc(o.cups)}</td>
+      <td><span class="pill s-${esc(o.status)}">${esc(o.status)}</span></td>
+      ${extraCol ? `<td>${extraCol(o)}</td>` : ""}</tr>`).join("") + "</table>";
+}
+
+function render() {
+  const v = document.getElementById("view");
+  if (CUR === "pick") {
+    const list = ORDERS.filter(o => o.status === "ใหม่");
+    const sum = Object.fromEntries(PRODUCTS.map(p => [p.sku, 0]));
+    list.forEach(o => PRODUCTS.forEach(p => sum[p.sku] += o.items[p.sku] || 0));
+    v.innerHTML = `
+      <div class="stat">
+        <div>ออเดอร์รอหยิบ<b>${list.length}</b></div>
+        ${PRODUCTS.map(p => `<div>หยิบ ${p.sku} (${p.cups} ถ้วย)<b>${sum[p.sku]} แพ็ค</b></div>`).join("")}
+        <div>รวมถ้วยทั้งหมด<b>${PRODUCTS.reduce((a, p) => a + sum[p.sku] * p.cups, 0)}</b></div>
+      </div>
+      <div class="bar"><button class="btn" onclick="setStatus(checked(),'หยิบแล้ว')">✔ หยิบครบแล้ว (ที่เลือก)</button>
+        <button class="btn ghost" onclick="window.print()">🖨 พิมพ์ใบหยิบ</button></div>
+      ${table(list)}`;
+    // ใช้ใบหยิบเป็นหน้าพิมพ์
+    document.getElementById("labels").innerHTML = `<div class="label"><div class="oid">ใบหยิบสินค้า</div>
+      <p>${new Date().toLocaleString("th-TH")}</p>
+      ${PRODUCTS.map(p => `<p style="font-size:18px">☐ ${p.sku} ${p.name}: <b>${sum[p.sku]} แพ็ค</b></p>`).join("")}
+      <hr>${list.map(o => `<div>☐ ${esc(o.orderId)} — ${itemsText(o).map(esc).join(", ")}</div>`).join("")}</div>`;
+  }
+  if (CUR === "pack") {
+    const list = ORDERS.filter(o => o.status === "หยิบแล้ว" || o.status === "แพ็คแล้ว");
+    v.innerHTML = `<p class="sub">ตรวจของตามรายการ → พิมพ์ใบจ่าหน้า → กด "แพ็คแล้ว"</p>
+      <div class="bar"><button class="btn" onclick="printLabels(checked())">🖨 พิมพ์ใบจ่าหน้า (ที่เลือก)</button>
+        <button class="btn ghost" onclick="setStatus(checked(),'แพ็คแล้ว')">📦 แพ็คแล้ว</button>
+        <button class="btn ghost" onclick="setStatus(checked(),'ส่งแล้ว')">🚚 ส่งแล้ว</button></div>
+      ${table(list, o => `<button class="btn ghost small" onclick="printLabels(['${esc(o.orderId)}'])">ใบจ่าหน้า</button>`)}`;
+  }
+  if (CUR === "all") v.innerHTML = table(ORDERS);
+}
+
+function printLabels(ids) {
+  if (!ids.length) return alertBox("เลือกออเดอร์ก่อน");
+  document.getElementById("labels").innerHTML = ORDERS.filter(o => ids.includes(o.orderId)).map(o => `
+    <div class="label">
+      <div class="oid">${esc(o.orderId)}</div>
+      <h4>ผู้ส่ง</h4><div>${esc(SHOP.name)} · ${esc(SHOP.phone)}<br>${esc(SHOP.address)}</div>
+      <div class="to"><h4>ผู้รับ</h4><b>${esc(o.name)}</b><br>โทร ${esc(o.phone)}<br>${esc(o.address)}
+        <div class="zip">${esc(o.zip)}</div></div>
+      <h4>รายการในกล่อง (ตรวจก่อนปิดกล่อง)</h4>
+      <ul>${itemsText(o).map(t => `<li>☐ ${esc(t)}</li>`).join("")}</ul>
+      <div>รวม <b>${esc(o.cups)} ถ้วย</b> · ❄️ ของแช่เย็น ห้ามวางกลับหัว</div>
+      ${o.note ? `<div>หมายเหตุ: ${esc(o.note)}</div>` : ""}
+    </div>`).join("");
+  window.print();
+}
+
+if (KEY) load();
+</script>
+</body>
+</html>
