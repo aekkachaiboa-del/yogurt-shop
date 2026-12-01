@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <rect width="400" height="300" rx="24" fill="#FFF4E6"/>
+  <ellipse cx="200" cy="250" rx="150" ry="18" fill="#F3D9B8"/>
+  <defs><g id="cup">
+    <path d="M-28 0 L28 0 L22 70 L-22 70 Z" fill="#fff" stroke="#E8A87C" stroke-width="3"/>
+    <rect x="-30" y="-8" width="60" height="10" rx="4" fill="#FF8FA3"/>
+    <rect x="-24" y="22" width="48" height="18" rx="4" fill="#FFD6DE"/>
+  </g></defs>
+  <use href="#cup" x="80" y="120"/><use href="#cup" x="140" y="120"/><use href="#cup" x="200" y="120"/>
+  <use href="#cup" x="260" y="120"/><use href="#cup" x="320" y="120"/>
+  <use href="#cup" x="110" y="170"/><use href="#cup" x="170" y="170"/><use href="#cup" x="230" y="170"/>
+  <use href="#cup" x="290" y="170"/><use href="#cup" x="200" y="200" opacity="0"/>
+  <text x="200" y="70" font-family="sans-serif" font-size="44" font-weight="800" text-anchor="middle" fill="#E85D75">10 ถ้วย</text>
+</svg>
